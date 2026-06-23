@@ -1,6 +1,6 @@
 # API GENIOS → Datasul
 
-API Flask em Python para integração entre o sistema **GENIOS** (Firebird) e o **Datasul** (Progress).
+API Flask em Python para integração com o sistema **GENIOS** (Firebird).
 
 > **Versão atual: v1.3.0** — 31 endpoints ativos (pesagem, cadastros mestre, apoio, financeiro, auditoria e Swagger)
 
