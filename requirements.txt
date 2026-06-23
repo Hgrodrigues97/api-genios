@@ -1,0 +1,4 @@
+flask>=3.0.0
+firebirdsql>=1.4.0
+passlib>=1.7.4
+flasgger>=0.9.7

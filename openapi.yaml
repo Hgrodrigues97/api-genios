@@ -1,0 +1,1472 @@
+openapi: "3.0.3"
+info:
+  title: "API GENIOS → Datasul"
+  description: |
+    API REST em Python/Flask para integração entre o sistema **GENIOS** (banco Firebird)
+    e o **Datasul** (Progress/Totvs).
+
+    ## Autenticação
+    Quando configurada, todas as requisições devem incluir o header `X-API-Key`.
+    O endpoint `/health` é sempre público.
+
+    ## Paginação
+    Endpoints com listas suportam os parâmetros `page` e `page_size`.
+    A resposta sempre inclui `total`, `paginas`, `pagina` e `tamanho`.
+
+    ## Formato de datas
+    Datas no formato `YYYY-MM-DD`. Horas no formato `HH:MM:SS`.
+  version: "1.3.0"
+  contact:
+    name: "Suporte GENIOS"
+
+servers:
+  - url: "http://localhost:5000"
+    description: "Servidor local de desenvolvimento"
+
+security:
+  - ApiKeyHeader: []
+
+components:
+  securitySchemes:
+    ApiKeyHeader:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: "Chave de API opcional. Defina a variável de ambiente API_KEY para ativar."
+
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: Número da página (começa em 1)
+      schema:
+        type: integer
+        default: 1
+        minimum: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: Registros por página (máximo 1000)
+      schema:
+        type: integer
+        default: 100
+        maximum: 1000
+        minimum: 1
+    DataIni:
+      name: data_ini
+      in: query
+      description: Data mínima no formato YYYY-MM-DD
+      schema:
+        type: string
+        format: date
+        example: "2024-01-01"
+    DataFim:
+      name: data_fim
+      in: query
+      description: Data máxima no formato YYYY-MM-DD
+      schema:
+        type: string
+        format: date
+        example: "2024-12-31"
+    Desde:
+      name: desde
+      in: query
+      description: Alias para data_ini — útil para sincronização incremental
+      schema:
+        type: string
+        format: date
+        example: "2024-06-01"
+
+  schemas:
+    PaginacaoBase:
+      type: object
+      properties:
+        status:
+          type: string
+          example: "ok"
+        pagina:
+          type: integer
+          example: 1
+        tamanho:
+          type: integer
+          example: 100
+        total:
+          type: integer
+          example: 1523
+        paginas:
+          type: integer
+          example: 16
+
+    Erro:
+      type: object
+      properties:
+        erro:
+          type: string
+          example: "Registro não encontrado"
+        detalhe:
+          type: string
+          example: "Detalhe técnico do erro"
+
+    # ── Pesagem ───────────────────────────────────────────────────────────────
+    Pesagem:
+      type: object
+      properties:
+        codigopesagem:   { type: string, example: "00015234" }
+        dataentrada:     { type: string, format: date, example: "2024-06-22" }
+        horaentrada:     { type: string, example: "08:30:00" }
+        datasaida:       { type: string, format: date, example: "2024-06-22" }
+        horasaida:       { type: string, example: "08:45:00" }
+        codproduto:      { type: string, example: "00000001" }
+        codindicador:    { type: string, example: "00000001" }
+        codfilial:       { type: string, example: "1" }
+        login:           { type: string, example: "ADMIN" }
+        status:          { type: integer, example: 1, description: "0=aberta, 1=fechada, 2=cancelada" }
+        pesoentrada:     { type: number, format: float, example: 32000.0 }
+        pesosaida:       { type: number, format: float, example: 24500.0 }
+        pesoliquido:     { type: number, format: float, example: 7500.0 }
+        codclifor:       { type: string, example: "00000010" }
+        codmotorista:    { type: string, example: "00000001" }
+        codtransportadora: { type: string, example: "00000001" }
+        codlocal:        { type: string, example: "00000001" }
+        notafiscal:      { type: string, example: "000001" }
+        tag:             { type: string, example: "0000000001234" }
+        pesounidade:     { type: number, format: float, example: 1.0 }
+        vrunidade:       { type: number, format: float, example: 0.0 }
+        unidade:         { type: string, example: "KG" }
+        codtransacao:    { type: string, example: "00000001" }
+        pcletra:         { type: string, example: "ABC" }
+        pcnumero:        { type: string, example: "1234" }
+        prletra:         { type: string, example: "XYZ" }
+        prnumero:        { type: string, example: "5678" }
+        obs:             { type: string, example: "Observações da pesagem" }
+        fotosaida:       { type: string, example: "C:\\Fotos\\Saida_15234.jpg" }
+        fotoentrada:     { type: string, example: "C:\\Fotos\\Entrada_15234.jpg" }
+        umidadegrau:     { type: number, format: float, example: 14.5 }
+        umidade:         { type: number, format: float, example: 2.5 }
+        desconto1:       { type: number, format: float, example: 0.0 }
+        desconto2:       { type: number, format: float, example: 0.0 }
+        desconto3:       { type: number, format: float, example: 0.0 }
+        desconto4:       { type: number, format: float, example: 0.0 }
+        desconto5:       { type: number, format: float, example: 0.0 }
+        notafiscalpeso:  { type: number, format: float, example: 7500.0 }
+
+    NotaFiscal:
+      type: object
+      properties:
+        numeronf:   { type: string, example: "000001" }
+        codtnota:   { type: string, example: "001" }
+        qtdenota:   { type: number, format: float, example: 7500.0 }
+        totalnota:  { type: number, format: float, example: 15000.0 }
+        frete:      { type: number, format: float, example: 0.0 }
+        codclifor:  { type: string, example: "00000010" }
+
+    Eixo:
+      type: object
+      properties:
+        codigo:      { type: integer, example: 1 }
+        e1:          { type: number, example: 6000 }
+        e2:          { type: number, example: 6200 }
+        e3:          { type: number, example: 0 }
+        e4:          { type: number, example: 0 }
+        e5:          { type: number, example: 0 }
+        epbt:        { type: number, example: 12200 }
+        tipoveiculo: { type: string, example: "TRUCK" }
+
+    # ── ClienteFornecedor ─────────────────────────────────────────────────────
+    ClienteFornecedor:
+      type: object
+      properties:
+        codclifor:         { type: string, example: "00000001" }
+        nome:              { type: string, example: "FAZENDA MODELO LTDA" }
+        nomefantasia:      { type: string, example: "FAZENDA MODELO" }
+        cnpj:              { type: string, example: "14.675.270/0004-50" }
+        inscricaoestadual: { type: string, example: "000000000" }
+        codtipopessoa:     { type: string, example: "J" }
+        cic:               { type: string, example: "" }
+        endereco:          { type: string, example: "RUA EXEMPLO, 100" }
+        bairro:            { type: string, example: "CENTRO" }
+        cidade:            { type: string, example: "RIBEIRAO PRETO" }
+        uf:                { type: string, example: "SP" }
+        cep:               { type: string, example: "14000-000" }
+        fone:              { type: string, example: "(16) 99999-9999" }
+        email:             { type: string, example: "contato@fazenda.com.br" }
+        rg:                { type: string, example: "12.345.678-9" }
+        orgaoemissor:      { type: string, example: "SSP" }
+        dataemissaorg:     { type: string, format: date, example: "2010-05-15" }
+        datanascimento:    { type: string, format: date, example: "1980-08-25" }
+        pais:              { type: string, example: "BRASIL" }
+        fax:               { type: string, example: "" }
+        endecocob:         { type: string, example: "RUA DE COBRANCA, 200" }
+        bairrocob:         { type: string, example: "CENTRO" }
+        cidadecob:         { type: string, example: "RIBEIRAO PRETO" }
+        ufcob:             { type: string, example: "SP" }
+        cepcob:            { type: string, example: "14000-000" }
+        utilizacredito:    { type: string, example: "S", description: "S=Sim, N=Não" }
+
+    # ── Produto ───────────────────────────────────────────────────────────────
+    Produto:
+      type: object
+      properties:
+        codproduto:      { type: string, example: "00000001" }
+        descricao:       { type: string, example: "SOJA EM GRAO" }
+        unidade:         { type: string, example: "KG" }
+        codtipotara:     { type: string, example: "00000001" }
+        pesounidade:     { type: number, format: float, example: 1.0 }
+        vrunidade:       { type: number, format: float, example: 0.0 }
+        fatorconversao:  { type: number, format: float, example: 1.0 }
+
+    # ── Transportadora ────────────────────────────────────────────────────────
+    Transportadora:
+      type: object
+      properties:
+        codtransportadora: { type: string, example: "00000001" }
+        nome:              { type: string, example: "TRANSPORTES MODELO LTDA" }
+        nomefantasia:      { type: string, example: "MODELO TRANSP" }
+        cnpj:              { type: string, example: "00.000.000/0001-00" }
+        cidade:            { type: string, example: "SAO PAULO" }
+        uf:                { type: string, example: "SP" }
+        fone:              { type: string, example: "(11) 99999-9999" }
+        inscricaoestadual: { type: string, example: "000000000" }
+        codtipopessoa:     { type: string, example: "J" }
+        rg:                { type: string, example: "" }
+        orgaoemissor:      { type: string, example: "" }
+        dataemissaorg:     { type: string, format: date, example: "" }
+        datanascimento:    { type: string, format: date, example: "" }
+        endereco:          { type: string, example: "RODOVIA SP-300, KM 100" }
+        bairro:            { type: string, example: "CHACARAS" }
+        cep:               { type: string, example: "13300-000" }
+        pais:              { type: string, example: "BRASIL" }
+        fax:               { type: string, example: "" }
+        email:             { type: string, example: "comercial@modelotransp.com.br" }
+        enderecocob:       { type: string, example: "RODOVIA SP-300, KM 100" }
+        bairrocob:         { type: string, example: "CHACARAS" }
+        cidadecob:         { type: string, example: "SAO PAULO" }
+        ufcob:             { type: string, example: "SP" }
+        cepcob:            { type: string, example: "13300-000" }
+
+    # ── Motorista ─────────────────────────────────────────────────────────────
+    Motorista:
+      type: object
+      properties:
+        codmotorista: { type: string, example: "00000001" }
+        nome:         { type: string, example: "JOSE DA SILVA" }
+        apelido:      { type: string, example: "ZEZINHO" }
+        cnh:          { type: string, example: "12345678901" }
+        cic:          { type: string, example: "000.000.000-00" }
+        cidade:       { type: string, example: "CAMPINAS" }
+        uf:           { type: string, example: "SP" }
+        rg:           { type: string, example: "98.765.432-1" }
+        endereco:     { type: string, example: "AVENIDA BRASIL, 450" }
+        bairro:       { type: string, example: "JARDIM PAULISTA" }
+        cep:          { type: string, example: "13000-000" }
+
+    # ── Transacao ─────────────────────────────────────────────────────────────
+    Transacao:
+      type: object
+      properties:
+        codtransacao:  { type: string, example: "00000001" }
+        descricao:     { type: string, example: "VENDA" }
+        entradasaida:  { type: integer, example: 0, description: "0=Entrada, 1=Saída" }
+
+    # ── Local ─────────────────────────────────────────────────────────────────
+    Local:
+      type: object
+      properties:
+        codlocal:  { type: string, example: "00000001" }
+        descricao: { type: string, example: "SILO 01" }
+
+    # ── Indicador ─────────────────────────────────────────────────────────────
+    Indicador:
+      type: object
+      properties:
+        codindicador: { type: string, example: "00000001" }
+        descricao:    { type: string, example: "SATURNO SB5000" }
+        codbalanca:   { type: string, example: "00000001" }
+        string:       { type: string, example: "COM1,9600,8,N,1" }
+
+    # ── Filial ────────────────────────────────────────────────────────────────
+    Filial:
+      type: object
+      properties:
+        codfilial:         { type: string, example: "1" }
+        nome:              { type: string, example: "EUCATEX IND E COMERCIO LTDA" }
+        nomefantasia:      { type: string, example: "EUCATEX" }
+        cnpj:              { type: string, example: "14.675.270/0004-50" }
+        inscricaoestadual: { type: string, example: "000000000000" }
+        cidade:            { type: string, example: "SALTO" }
+        uf:                { type: string, example: "SP" }
+        ativa:             { type: integer, example: 1 }
+        endereco:          { type: string, example: "AVENIDA PRINCIPAL, 1000" }
+        bairro:            { type: string, example: "DISTRITO INDUSTRIAL" }
+        cep:               { type: string, example: "13320-000" }
+        pais:              { type: string, example: "BRASIL" }
+        fone:              { type: string, example: "(11) 4021-9000" }
+        fax:               { type: string, example: "" }
+        email:             { type: string, example: "filial1@eucatex.com.br" }
+        limite:            { type: number, format: float, example: 500000.00 }
+
+    # ── Usuario ───────────────────────────────────────────────────────────────
+    Usuario:
+      type: object
+      properties:
+        login:      { type: string, example: "ADMIN" }
+        nome:       { type: string, example: "ADMINISTRADOR DO SISTEMA" }
+        datacad:    { type: string, format: date, example: "2020-01-01" }
+        codperfil:  { type: string, example: "SUPERVISOR" }
+        status:     { type: integer, example: 1, description: "1=ativo, 0=inativo" }
+
+    # ── PesagemCancelada ──────────────────────────────────────────────────────
+    PesagemCancelada:
+      type: object
+      properties:
+        codigopesagem: { type: string, example: "00015234" }
+        datacanc:      { type: string, format: date, example: "2024-06-22" }
+        horacanc:      { type: string, example: "10:00:00" }
+        descricao:     { type: string, example: "ERRO DE DIGITACAO" }
+        login:         { type: string, example: "ADMIN" }
+
+    # ── Veiculo ───────────────────────────────────────────────────────────────
+    Veiculo:
+      type: object
+      properties:
+        pcletra:           { type: string, example: "ABC" }
+        pcnumero:          { type: string, example: "1234" }
+        prletra:           { type: string, example: "XYZ" }
+        prnumero:          { type: string, example: "5678" }
+        marcamodelo:       { type: string, example: "MERCEDEZ L1620" }
+        cidade:            { type: string, example: "SAO PAULO" }
+        uf:                { type: string, example: "SP" }
+        tara:              { type: number, format: float, example: 8500.0 }
+        ativo:             { type: integer, example: 1 }
+        codtransportadora: { type: string, example: "00000001" }
+        tag:               { type: string, example: "0000000001234" }
+        motorista:         { type: string, example: "JOSE DA SILVA" }
+        rg:                { type: string, example: "98.765.432-1" }
+        cnh:               { type: string, example: "12345678901" }
+        codproduto:        { type: string, example: "00000001" }
+        codtransacao:      { type: string, example: "00000001" }
+        codlocal:          { type: string, example: "00000001" }
+        codclifor:         { type: string, example: "00000001" }
+        codbarras:         { type: string, example: "7891234567890" }
+        acertopeso:        { type: number, format: float, example: 0.0 }
+
+    # ── Receber ───────────────────────────────────────────────────────────────
+    Receber:
+      type: object
+      properties:
+        receber:        { type: string, example: "00000001" }
+        emissao:        { type: string, format: date, example: "2024-06-22" }
+        codclifor:      { type: string, example: "00000001" }
+        login:          { type: string, example: "ADMIN" }
+        notafiscal:     { type: string, example: "000001" }
+        obs:            { type: string, example: "Pagamento referente pesagem 15234" }
+        outrasreceitas: { type: number, format: float, example: 0.0 }
+        codtnota:       { type: string, example: "001" }
+
+    Parcela:
+      type: object
+      properties:
+        parcela:        { type: integer, example: 1 }
+        receber:        { type: string, example: "00000001" }
+        valororiginal:  { type: number, format: float, example: 15000.0 }
+        valor:          { type: number, format: float, example: 15000.0 }
+        vencimento:     { type: string, format: date, example: "2024-07-22" }
+        status:         { type: integer, example: 0 }
+        juros:          { type: number, format: float, example: 0.0 }
+
+    # ── UmidadeDesconto ───────────────────────────────────────────────────────
+    UmidadeDesconto:
+      type: object
+      properties:
+        codigo:      { type: string, example: "00000001" }
+        grau:        { type: number, format: float, example: 14.0 }
+        coeficiente: { type: number, format: float, example: 0.02 }
+
+tags:
+  - name: "Saúde"
+    description: "Status da API e conexão com o banco"
+  - name: "Pesagem"
+    description: "Pesagens realizadas na balança (tabela principal)"
+  - name: "Cadastros Mestre"
+    description: "Tabelas de referência usadas nas pesagens"
+  - name: "Apoio"
+    description: "Tabelas de domínio e configuração"
+  - name: "Financeiro"
+    description: "Títulos a receber vinculados às pesagens"
+  - name: "Auditoria"
+    description: "Cancelamentos, ocorrências e rastreabilidade"
+
+paths:
+  # ════════════════════════════════════════════════════════════════════════════
+  # SAÚDE
+  # ════════════════════════════════════════════════════════════════════════════
+  /health:
+    get:
+      tags: ["Saúde"]
+      summary: "Status da API"
+      description: "Verifica se a API está operacional e se a conexão com o banco Firebird está ativa."
+      security: []
+      responses:
+        "200":
+          description: "API operacional"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  api:       { type: string, example: "GENIOS → Datasul" }
+                  versao:    { type: string, example: "1.3.0" }
+                  timestamp: { type: string, example: "2024-06-23T10:00:00" }
+                  banco:
+                    type: object
+                    properties:
+                      status:          { type: string, example: "ok" }
+                      arquivo:         { type: string }
+                      total_pesagens:  { type: integer, example: 15234 }
+                      ultima_pesagem:  { type: string, format: date, example: "2024-06-22" }
+                  endpoints:
+                    type: array
+                    items: { type: string }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # PESAGEM
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/pesagem:
+    get:
+      tags: ["Pesagem"]
+      summary: "Listar pesagens"
+      description: "Retorna lista paginada de pesagens com filtros opcionais."
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/DataIni"
+        - $ref: "#/components/parameters/DataFim"
+        - $ref: "#/components/parameters/Desde"
+        - name: status
+          in: query
+          description: "0=aberta, 1=fechada, 2=cancelada"
+          schema: { type: integer, enum: [0, 1, 2] }
+        - name: codclifor
+          in: query
+          description: "Código exato do cliente/fornecedor"
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Lista de pesagens"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/Pesagem" }
+        "400":
+          description: "Parâmetros inválidos"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "500":
+          description: "Erro interno do banco de dados"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /api/pesagem/{codigopesagem}:
+    get:
+      tags: ["Pesagem"]
+      summary: "Obter pesagem por código"
+      description: "Retorna uma pesagem individual com suas notas fiscais e eixos do veículo."
+      parameters:
+        - name: codigopesagem
+          in: path
+          required: true
+          description: "Código da pesagem (8 dígitos)"
+          schema: { type: string, example: "00015234" }
+      responses:
+        "200":
+          description: "Pesagem encontrada"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "ok" }
+                  dados:
+                    allOf:
+                      - $ref: "#/components/schemas/Pesagem"
+                      - type: object
+                        properties:
+                          notas_fiscais:
+                            type: array
+                            items: { $ref: "#/components/schemas/NotaFiscal" }
+                          eixos:
+                            type: array
+                            items: { $ref: "#/components/schemas/Eixo" }
+        "404":
+          description: "Pesagem não encontrada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  /api/pesagem/{codigopesagem}/ocorrencias:
+    get:
+      tags: ["Auditoria"]
+      summary: "Ocorrências de uma pesagem"
+      description: "Retorna todas as ocorrências vinculadas a uma pesagem específica."
+      parameters:
+        - name: codigopesagem
+          in: path
+          required: true
+          schema: { type: string, example: "00015234" }
+      responses:
+        "200":
+          description: "Lista de ocorrências da pesagem"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:        { type: string, example: "ok" }
+                  codigopesagem: { type: string, example: "00015234" }
+                  total:         { type: integer, example: 0 }
+                  dados:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        codocorrencia: { type: string }
+                        dataocor:      { type: string, format: date }
+                        horaocor:      { type: string }
+                        peso:          { type: number }
+                        status:        { type: integer }
+                        codevento:     { type: string }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # CLIENTEFORNECEDOR
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/clifor:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Listar clientes/fornecedores"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: nome
+          in: query
+          description: "Busca parcial por nome (case-insensitive)"
+          schema: { type: string, example: "fazenda" }
+        - name: cnpj
+          in: query
+          description: "CNPJ exato (sem máscara)"
+          schema: { type: string, example: "14675270000450" }
+        - name: cic
+          in: query
+          description: "CPF exato (11 dígitos)"
+          schema: { type: string, example: "00000000100" }
+        - name: codclifor
+          in: query
+          description: "Código exato"
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Lista de clientes/fornecedores"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/ClienteFornecedor" }
+
+  /api/clifor/{codclifor}:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Obter cliente/fornecedor"
+      description: "Retorna um cliente/fornecedor individual com seus contatos vinculados."
+      parameters:
+        - name: codclifor
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Cliente/fornecedor encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: "ok" }
+                  dados:
+                    allOf:
+                      - $ref: "#/components/schemas/ClienteFornecedor"
+                      - type: object
+                        properties:
+                          contatos:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                nome:  { type: string }
+                                cargo: { type: string }
+                                fone:  { type: string }
+                                email: { type: string }
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # PRODUTO
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/produto:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Listar produtos"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: descricao
+          in: query
+          description: "Busca parcial na descrição"
+          schema: { type: string, example: "soja" }
+        - name: unidade
+          in: query
+          description: "Filtro por unidade de medida"
+          schema: { type: string, example: "KG" }
+        - name: codproduto
+          in: query
+          description: "Código exato"
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Lista de produtos"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/Produto" }
+
+  /api/produto/{codproduto}:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Obter produto"
+      parameters:
+        - name: codproduto
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Produto encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:  { $ref: "#/components/schemas/Produto" }
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # TRANSPORTADORA
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/transportadora:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Listar transportadoras"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: nome
+          in: query
+          schema: { type: string, example: "transportes" }
+        - name: cnpj
+          in: query
+          schema: { type: string, example: "00000000000100" }
+        - name: uf
+          in: query
+          schema: { type: string, example: "SP" }
+        - name: codtransportadora
+          in: query
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Lista de transportadoras"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/Transportadora" }
+
+  /api/transportadora/{codtransportadora}:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Obter transportadora"
+      description: "Retorna uma transportadora com os veículos vinculados."
+      parameters:
+        - name: codtransportadora
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Transportadora encontrada"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:
+                    allOf:
+                      - $ref: "#/components/schemas/Transportadora"
+                      - type: object
+                        properties:
+                          veiculos:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                codveiculo: { type: string }
+                                placa:      { type: string }
+                                tara:       { type: number }
+        "404":
+          description: "Não encontrada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # MOTORISTA
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/motorista:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Listar motoristas"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: nome
+          in: query
+          schema: { type: string, example: "jose" }
+        - name: apelido
+          in: query
+          schema: { type: string, example: "zezinho" }
+        - name: cnh
+          in: query
+          schema: { type: string, example: "12345678901" }
+        - name: cic
+          in: query
+          schema: { type: string, example: "00000000100" }
+        - name: codmotorista
+          in: query
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Lista de motoristas"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/Motorista" }
+
+  /api/motorista/{codmotorista}:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Obter motorista"
+      description: "Retorna um motorista com o histórico de veículos vinculados."
+      parameters:
+        - name: codmotorista
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Motorista encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:
+                    allOf:
+                      - $ref: "#/components/schemas/Motorista"
+                      - type: object
+                        properties:
+                          veiculos:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                codveiculo:   { type: string }
+                                placa:        { type: string }
+                                datavinculo:  { type: string, format: date }
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # TRANSACAO
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/transacao:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Listar transações"
+      description: "Retorna todas as transações (tabela de domínio — sem paginação)."
+      parameters:
+        - name: entradasaida
+          in: query
+          description: "E=Entrada, S=Saída"
+          schema: { type: string, enum: ["E", "S"] }
+      responses:
+        "200":
+          description: "Lista de transações"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  total:  { type: integer }
+                  dados:
+                    type: array
+                    items: { $ref: "#/components/schemas/Transacao" }
+
+  /api/transacao/{codtransacao}:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Obter transação"
+      parameters:
+        - name: codtransacao
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Transação encontrada"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:  { $ref: "#/components/schemas/Transacao" }
+        "404":
+          description: "Não encontrada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # LOCAL
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/local:
+    get:
+      tags: ["Apoio"]
+      summary: "Listar locais"
+      description: "Retorna todos os pontos de carga/descarga (sem paginação)."
+      parameters:
+        - name: descricao
+          in: query
+          schema: { type: string, example: "silo" }
+        - name: codlocal
+          in: query
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Lista de locais"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  total:  { type: integer }
+                  dados:
+                    type: array
+                    items: { $ref: "#/components/schemas/Local" }
+
+  /api/local/{codlocal}:
+    get:
+      tags: ["Apoio"]
+      summary: "Obter local"
+      parameters:
+        - name: codlocal
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Local encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:  { $ref: "#/components/schemas/Local" }
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # INDICADOR
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/indicador:
+    get:
+      tags: ["Apoio"]
+      summary: "Listar indicadores (balanças)"
+      parameters:
+        - name: descricao
+          in: query
+          schema: { type: string, example: "balanca" }
+        - name: codbalanca
+          in: query
+          schema: { type: integer, example: 1 }
+        - name: codindicador
+          in: query
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Lista de indicadores"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  total:  { type: integer }
+                  dados:
+                    type: array
+                    items: { $ref: "#/components/schemas/Indicador" }
+
+  /api/indicador/{codindicador}:
+    get:
+      tags: ["Apoio"]
+      summary: "Obter indicador"
+      parameters:
+        - name: codindicador
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Indicador encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:  { $ref: "#/components/schemas/Indicador" }
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # FILIAL
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/filial:
+    get:
+      tags: ["Apoio"]
+      summary: "Listar filiais"
+      description: "Retorna dados da(s) filial(is). Normalmente apenas 1 registro. Campos sensíveis omitidos."
+      responses:
+        "200":
+          description: "Lista de filiais"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  total:  { type: integer }
+                  dados:
+                    type: array
+                    items: { $ref: "#/components/schemas/Filial" }
+
+  /api/filial/{codfilial}:
+    get:
+      tags: ["Apoio"]
+      summary: "Obter filial"
+      parameters:
+        - name: codfilial
+          in: path
+          required: true
+          schema: { type: string, example: "1" }
+      responses:
+        "200":
+          description: "Filial encontrada"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:  { $ref: "#/components/schemas/Filial" }
+        "404":
+          description: "Não encontrada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # USUARIO
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/usuario:
+    get:
+      tags: ["Apoio"]
+      summary: "Listar usuários"
+      description: "Lista usuários do sistema. O campo **SENHA nunca é retornado**."
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: nome
+          in: query
+          schema: { type: string, example: "joao" }
+        - name: login
+          in: query
+          description: "Login exato (case-insensitive)"
+          schema: { type: string, example: "JSILVA" }
+        - name: status
+          in: query
+          description: "1=ativo, 0=inativo"
+          schema: { type: integer, enum: [0, 1] }
+        - name: codperfil
+          in: query
+          schema: { type: string, example: "SUPERVISOR" }
+      responses:
+        "200":
+          description: "Lista de usuários"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/Usuario" }
+
+  /api/usuario/{login}:
+    get:
+      tags: ["Apoio"]
+      summary: "Obter usuário"
+      description: "Retorna um usuário pelo login. **SENHA nunca é retornada.**"
+      parameters:
+        - name: login
+          in: path
+          required: true
+          schema: { type: string, example: "ADMIN" }
+      responses:
+        "200":
+          description: "Usuário encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:  { $ref: "#/components/schemas/Usuario" }
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # PESAGEM CANCELADA
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/pesagem-cancelada:
+    get:
+      tags: ["Auditoria"]
+      summary: "Listar pesagens canceladas"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/DataIni"
+        - $ref: "#/components/parameters/DataFim"
+        - $ref: "#/components/parameters/Desde"
+        - name: login
+          in: query
+          description: "Operador que cancelou"
+          schema: { type: string, example: "ADMIN" }
+        - name: codigopesagem
+          in: query
+          schema: { type: string, example: "00015234" }
+      responses:
+        "200":
+          description: "Lista de cancelamentos"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/PesagemCancelada" }
+
+  /api/pesagem-cancelada/{codigopesagem}:
+    get:
+      tags: ["Auditoria"]
+      summary: "Obter cancelamento de pesagem"
+      description: "Retorna o cancelamento com os dados originais da pesagem (se ainda existirem)."
+      parameters:
+        - name: codigopesagem
+          in: path
+          required: true
+          schema: { type: string, example: "00015234" }
+      responses:
+        "200":
+          description: "Cancelamento encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:
+                    allOf:
+                      - $ref: "#/components/schemas/PesagemCancelada"
+                      - type: object
+                        properties:
+                          pesagem_original:
+                            nullable: true
+                            $ref: "#/components/schemas/Pesagem"
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # OCORRENCIA
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/ocorrencia:
+    get:
+      tags: ["Auditoria"]
+      summary: "Listar ocorrências"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/DataIni"
+        - $ref: "#/components/parameters/DataFim"
+        - $ref: "#/components/parameters/Desde"
+        - name: status
+          in: query
+          schema: { type: integer }
+        - name: codigopesagem
+          in: query
+          schema: { type: string, example: "00015234" }
+      responses:
+        "200":
+          description: "Lista de ocorrências"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            codocorrencia: { type: string }
+                            dataocor:      { type: string, format: date }
+                            horaocor:      { type: string }
+                            peso:          { type: number }
+                            status:        { type: integer }
+                            codevento:     { type: string }
+                            codigopesagem: { type: string, nullable: true }
+
+  /api/ocorrencia/{codocorrencia}:
+    get:
+      tags: ["Auditoria"]
+      summary: "Obter ocorrência"
+      parameters:
+        - name: codocorrencia
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Ocorrência encontrada"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:
+                    type: object
+                    properties:
+                      codocorrencia:        { type: string }
+                      dataocor:             { type: string, format: date }
+                      horaocor:             { type: string }
+                      peso:                 { type: number }
+                      status:               { type: integer }
+                      codevento:            { type: string }
+                      pesagens_vinculadas:
+                        type: array
+                        items: { type: string }
+        "404":
+          description: "Não encontrada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # UMIDADE DESCONTO
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/umidade-desconto:
+    get:
+      tags: ["Apoio"]
+      summary: "Tabela umidade × desconto"
+      description: "Retorna a tabela de coeficientes de desconto por grau de umidade."
+      parameters:
+        - name: grau_min
+          in: query
+          description: "Grau de umidade mínimo"
+          schema: { type: number, format: float, example: 12.0 }
+        - name: grau_max
+          in: query
+          description: "Grau de umidade máximo"
+          schema: { type: number, format: float, example: 16.0 }
+      responses:
+        "200":
+          description: "Tabela de descontos"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  total:  { type: integer }
+                  dados:
+                    type: array
+                    items: { $ref: "#/components/schemas/UmidadeDesconto" }
+
+  /api/umidade-desconto/{codigo}:
+    get:
+      tags: ["Apoio"]
+      summary: "Obter faixa de umidade"
+      parameters:
+        - name: codigo
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Faixa encontrada"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:  { $ref: "#/components/schemas/UmidadeDesconto" }
+        "404":
+          description: "Não encontrada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # RECEBER
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/receber:
+    get:
+      tags: ["Financeiro"]
+      summary: "Listar títulos a receber"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/DataIni"
+        - $ref: "#/components/parameters/DataFim"
+        - $ref: "#/components/parameters/Desde"
+        - name: codclifor
+          in: query
+          schema: { type: string, example: "00000001" }
+        - name: notafiscal
+          in: query
+          schema: { type: string, example: "000001" }
+      responses:
+        "200":
+          description: "Lista de títulos"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/Receber" }
+
+  /api/receber/{numero}:
+    get:
+      tags: ["Financeiro"]
+      summary: "Obter título a receber"
+      description: "Retorna um título com suas parcelas e pesagens vinculadas."
+      parameters:
+        - name: numero
+          in: path
+          required: true
+          schema: { type: string, example: "00000001" }
+      responses:
+        "200":
+          description: "Título encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:
+                    allOf:
+                      - $ref: "#/components/schemas/Receber"
+                      - type: object
+                        properties:
+                          parcelas:
+                            type: array
+                            items: { $ref: "#/components/schemas/Parcela" }
+                          pesagens:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                codigopesagem:    { type: string }
+                                codcondicaopgto:  { type: string }
+                                codformapgto:     { type: string }
+        "404":
+          description: "Não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # VEICULO
+  # ════════════════════════════════════════════════════════════════════════════
+  /api/veiculo:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Listar veículos"
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+        - name: placa
+          in: query
+          description: "Busca parcial na placa do cavalo (ex: ABC1234)"
+          schema: { type: string, example: "ABC1234" }
+        - name: codtransportadora
+          in: query
+          schema: { type: string, example: "00000001" }
+        - name: motorista
+          in: query
+          description: "Busca parcial no nome do motorista"
+          schema: { type: string, example: "jose" }
+        - name: ativo
+          in: query
+          schema: { type: integer, enum: [0, 1] }
+        - name: tag
+          in: query
+          description: "TAG RFID exata"
+          schema: { type: string, example: "0000000001234" }
+      responses:
+        "200":
+          description: "Lista de veículos"
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginacaoBase"
+                  - type: object
+                    properties:
+                      dados:
+                        type: array
+                        items: { $ref: "#/components/schemas/Veiculo" }
+
+  /api/veiculo/{placa}:
+    get:
+      tags: ["Cadastros Mestre"]
+      summary: "Obter veículo por placa"
+      description: |
+        Retorna um veículo pela placa do cavalo. Formatos aceitos: `ABC1234` ou `ABC-1234`.
+        Inclui o histórico de motoristas vinculados.
+      parameters:
+        - name: placa
+          in: path
+          required: true
+          description: "Placa do cavalo (sem hífen ou com hífen)"
+          schema: { type: string, example: "ABC1234" }
+      responses:
+        "200":
+          description: "Veículo encontrado"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string }
+                  dados:
+                    allOf:
+                      - $ref: "#/components/schemas/Veiculo"
+                      - type: object
+                        properties:
+                          motoristas:
+                            type: array
+                            items:
+                              type: object
+                              properties:
+                                codmotorista: { type: string }
+                                nome:         { type: string }
+        "400":
+          description: "Formato de placa inválido"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "404":
+          description: "Veículo não encontrado"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
